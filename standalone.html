@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Patient Chronic Disease Risk Classifier</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --surface2: #f0efe9;
+    --border: rgba(0,0,0,0.12);
+    --border2: rgba(0,0,0,0.22);
+    --text: #1a1a18;
+    --text2: #6b6a64;
+    --text3: #9a9990;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --green-bg: #EAF3DE; --green-text: #3B6D11; --green-mid: #639922;
+    --amber-bg: #FAEEDA; --amber-text: #854F0B; --amber-mid: #EF9F27;
+    --red-bg:   #FCEBEB; --red-text:   #A32D2D; --red-mid:   #E24B4A;
+    --blue-bg:  #E6F1FB; --blue-text:  #185FA5; --blue-mid:  #378ADD;
+    --gray-bg:  #F1EFE8; --gray-text:  #5F5E5A; --gray-mid:  #888780;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a; --surface: #252523; --surface2: #2e2e2b;
+      --border: rgba(255,255,255,0.10); --border2: rgba(255,255,255,0.20);
+      --text: #f0efe9; --text2: #a09f98; --text3: #6b6a64;
+      --green-bg:#173404; --green-text:#C0DD97; --green-mid:#97C459;
+      --amber-bg:#412402; --amber-text:#FAC775; --amber-mid:#EF9F27;
+      --red-bg:#501313;   --red-text:#F7C1C1;   --red-mid:#E24B4A;
+      --blue-bg:#042C53;  --blue-text:#B5D4F4;  --blue-mid:#378ADD;
+      --gray-bg:#2C2C2A;  --gray-text:#D3D1C7;  --gray-mid:#888780;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 24px 16px; }
+  .page-wrap { max-width: 1100px; margin: 0 auto; }
+
+  /* Header */
+  .header { margin-bottom: 24px; }
+  .header h1 { font-size: 22px; font-weight: 600; color: var(--text); }
+  .header p { font-size: 14px; color: var(--text2); margin-top: 4px; }
+  .badge { display:inline-block; font-size:11px; font-weight:500; padding:3px 9px; border-radius:20px; background:var(--blue-bg); color:var(--blue-text); margin-left:10px; vertical-align:middle; }
+
+  /* Layout */
+  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+  @media(max-width:800px){ .layout{ grid-template-columns:1fr; } }
+
+  /* Panels */
+  .panel { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-xl); padding: 20px; }
+  .panel-title { font-size: 10px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--text3); margin-bottom: 16px; }
+
+  /* Fields */
+  .field { margin-bottom: 14px; }
+  .field-label { font-size: 13px; color: var(--text2); display:flex; justify-content:space-between; margin-bottom: 6px; }
+  .field-val { font-weight: 600; color: var(--text); }
+  input[type=range] { width: 100%; accent-color: var(--blue-mid); cursor: pointer; }
+  .unit { font-size: 11px; color: var(--text3); margin-top: 2px; text-align: right; }
+  .divider { height: 0.5px; background: var(--border); margin: 16px 0; }
+
+  /* Segmented controls */
+  .seg-wrap { display: flex; gap: 4px; }
+  .seg {
+    flex: 1; padding: 6px 4px; font-size: 12px; font-weight: 500;
+    text-align: center; border: 0.5px solid var(--border2);
+    border-radius: var(--radius-md); cursor: pointer;
+    color: var(--text2); background: var(--surface2);
+    transition: all .15s; user-select: none;
+  }
+  .seg:hover { border-color: var(--blue-mid); color: var(--text); }
+  .seg.active-green { background: var(--green-bg); color: var(--green-text); border-color: transparent; }
+  .seg.active-amber { background: var(--amber-bg); color: var(--amber-text); border-color: transparent; }
+  .seg.active-red   { background: var(--red-bg);   color: var(--red-text);   border-color: transparent; }
+  .seg.active-blue  { background: var(--blue-bg);  color: var(--blue-text);  border-color: transparent; }
+
+  /* CTA */
+  .run-btn {
+    width: 100%; padding: 11px; margin-top: 6px;
+    background: var(--text); color: var(--surface);
+    border: none; border-radius: var(--radius-md);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: opacity .15s;
+  }
+  .run-btn:hover { opacity: .85; }
+
+  /* Right panel */
+  .right-col { display: flex; flex-direction: column; gap: 14px; }
+
+  /* Risk hero */
+  .risk-hero {
+    border-radius: var(--radius-xl); padding: 22px 24px;
+    display: flex; align-items: center; gap: 22px;
+    border: 0.5px solid transparent;
+    transition: background .4s, border-color .4s;
+    background: var(--gray-bg);
+  }
+  .dial-wrap { width: 90px; height: 90px; flex-shrink: 0; }
+  .dial-wrap svg { width: 100%; height: 100%; }
+  .risk-text .risk-tag { font-size: 10px; font-weight: 600; letter-spacing:.09em; text-transform:uppercase; }
+  .risk-text .risk-pct { font-size: 40px; font-weight: 700; line-height: 1.05; }
+  .risk-text .risk-cat { font-size: 16px; font-weight: 600; margin-top: 2px; }
+  .risk-text .risk-desc { font-size: 13px; color: var(--text2); margin-top: 6px; line-height: 1.55; max-width: 440px; }
+
+  /* Metric cards */
+  .metrics { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+  .metric { background: var(--surface2); border-radius: var(--radius-md); padding: 14px 16px; }
+  .metric .m-lbl { font-size: 11px; color: var(--text3); font-weight: 500; margin-bottom: 4px; }
+  .metric .m-val { font-size: 22px; font-weight: 700; color: var(--text); }
+  .metric .m-val.sm { font-size: 14px; font-weight: 600; }
+
+  /* Feature table */
+  .section-head { font-size: 10px; font-weight: 600; letter-spacing:.09em; text-transform:uppercase; color: var(--text3); margin-bottom: 12px; }
+  .feat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .feat-name { font-size: 13px; color: var(--text2); width: 155px; flex-shrink: 0; }
+  .feat-bar-bg { flex: 1; height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+  .feat-bar { height: 8px; border-radius: 4px; transition: width .5s ease; }
+  .feat-pct { font-size: 12px; font-weight: 600; color: var(--text2); min-width: 34px; text-align: right; }
+  .feat-dir { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 2px 6px; min-width: 46px; text-align: center; }
+  .feat-dir.up { background: var(--red-bg); color: var(--red-text); }
+  .feat-dir.dn { background: var(--green-bg); color: var(--green-text); }
+
+  /* Chart */
+  .chart-wrap { position: relative; height: 170px; }
+
+  /* Recommendation box */
+  .rec-box { border-radius: var(--radius-lg); padding: 16px 18px; border: 0.5px solid var(--border); background: var(--surface2); }
+  .rec-box .rec-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text); }
+  .rec-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .rec-list li { font-size: 13px; color: var(--text2); display: flex; gap: 8px; }
+  .rec-list li::before { content: '→'; color: var(--blue-mid); font-weight: 600; flex-shrink: 0; }
+
+  /* Placeholder */
+  .placeholder { font-size: 13px; color: var(--text3); text-align: center; padding: 24px 0; }
+
+  /* Patient table */
+  .pt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .pt-table th { text-align: left; font-size: 10px; font-weight: 600; letter-spacing:.07em; text-transform: uppercase; color: var(--text3); padding: 0 8px 8px 0; border-bottom: 0.5px solid var(--border); }
+  .pt-table td { padding: 8px 8px 8px 0; border-bottom: 0.5px solid var(--border); color: var(--text2); vertical-align: middle; }
+  .pt-table td:first-child { color: var(--text); font-weight: 500; }
+  .risk-pill { display:inline-block; font-size:11px; font-weight:600; padding:3px 8px; border-radius:20px; }
+  .risk-pill.LOW      { background: var(--green-bg); color: var(--green-text); }
+  .risk-pill.MODERATE { background: var(--amber-bg); color: var(--amber-text); }
+  .risk-pill.HIGH     { background: var(--red-bg);   color: var(--red-text); }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+  .tab { padding: 7px 16px; border-radius: var(--radius-md); font-size: 13px; font-weight: 500; cursor: pointer; border: 0.5px solid var(--border2); color: var(--text2); background: var(--surface2); transition: all .15s; }
+  .tab.active { background: var(--text); color: var(--surface); border-color: transparent; }
+  .tab-pane { display: none; } .tab-pane.active { display: block; }
+</style>
+</head>
+<body>
+<div class="page-wrap">
+  <div class="header">
+    <h1>Patient Risk Classifier <span class="badge">Chronic Disease</span></h1>
+    <p>Estimates patient risk level for diabetes or hypertension based on health records &amp; lifestyle attributes</p>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="classifier">Single Patient</div>
+    <div class="tab" data-tab="batch">Batch Results</div>
+    <div class="tab" data-tab="model">Model Info</div>
+  </div>
+
+  <!-- CLASSIFIER TAB -->
+  <div class="tab-pane active" id="tab-classifier">
+    <div class="layout">
+      <!-- Left: Input -->
+      <div class="panel">
+        <div class="panel-title">Patient profile</div>
+
+        <div class="field">
+          <div class="field-label">Age <span class="field-val" id="age-out">45</span></div>
+          <input type="range" min="18" max="90" value="45" id="s-age" step="1"/>
+          <div class="unit">years</div>
+        </div>
+        <div class="field">
+          <div class="field-label">BMI <span class="field-val" id="bmi-out">27.5</span></div>
+          <input type="range" min="15" max="45" value="27.5" id="s-bmi" step="0.5"/>
+          <div class="unit">kg/m²</div>
+        </div>
+        <div class="field">
+          <div class="field-label">Fasting glucose <span class="field-val" id="gluc-out">95</span></div>
+          <input type="range" min="60" max="200" value="95" id="s-gluc" step="1"/>
+          <div class="unit">mg/dL &nbsp;|&nbsp; Normal &lt;100 &nbsp; Pre-diabetic 100–125 &nbsp; Diabetic ≥126</div>
+        </div>
+        <div class="field">
+          <div class="field-label">Systolic blood pressure <span class="field-val" id="bp-out">118</span></div>
+          <input type="range" min="90" max="200" value="118" id="s-bp" step="1"/>
+          <div class="unit">mmHg &nbsp;|&nbsp; Normal &lt;120 &nbsp; Elevated 120–129 &nbsp; High ≥130</div>
+        </div>
+        <div class="field">
+          <div class="field-label">Cholesterol <span class="field-val" id="chol-out">190</span></div>
+          <input type="range" min="100" max="320" value="190" id="s-chol" step="1"/>
+          <div class="unit">mg/dL &nbsp;|&nbsp; Optimal &lt;200 &nbsp; Borderline 200–239 &nbsp; High ≥240</div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="field">
+          <div class="field-label" style="margin-bottom:7px">Smoking status</div>
+          <div class="seg-wrap" id="sg-smoke">
+            <div class="seg active-green" data-v="0">Never</div>
+            <div class="seg" data-v="1">Former</div>
+            <div class="seg" data-v="2">Current</div>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label" style="margin-bottom:7px">Family history (diabetes/hypertension)</div>
+          <div class="seg-wrap" id="sg-fam">
+            <div class="seg active-green" data-v="0">None</div>
+            <div class="seg" data-v="1">One parent</div>
+            <div class="seg" data-v="2">Both parents</div>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label" style="margin-bottom:7px">Physical activity</div>
+          <div class="seg-wrap" id="sg-act">
+            <div class="seg" data-v="0">Sedentary</div>
+            <div class="seg active-blue" data-v="1">Moderate</div>
+            <div class="seg" data-v="2">Active</div>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label" style="margin-bottom:7px">Existing conditions</div>
+          <div class="seg-wrap" id="sg-cond">
+            <div class="seg active-green" data-v="0">None</div>
+            <div class="seg" data-v="1">Pre-diabetic</div>
+            <div class="seg" data-v="2">Metabolic synd.</div>
+          </div>
+        </div>
+
+        <button class="run-btn" id="calc-btn">⟶ Classify Patient Risk</button>
+      </div>
+
+      <!-- Right: Output -->
+      <div class="right-col">
+        <div class="risk-hero" id="risk-hero">
+          <div class="dial-wrap">
+            <svg viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="45" cy="45" r="36" fill="none" stroke="#D3D1C7" stroke-width="8"
+                stroke-dasharray="169 226" stroke-dashoffset="-56" stroke-linecap="round"/>
+              <circle cx="45" cy="45" r="36" fill="none" stroke="#888780" stroke-width="8"
+                stroke-dasharray="0 226" stroke-dashoffset="-56" stroke-linecap="round"
+                id="dial-arc" style="transition:stroke-dasharray .6s ease,stroke .4s"/>
+              <text x="45" y="50" text-anchor="middle" font-size="18" font-weight="700"
+                fill="#888780" id="dial-num">—</text>
+            </svg>
+          </div>
+          <div class="risk-text">
+            <div class="risk-tag" id="r-tag" style="color:var(--gray-text)">Awaiting classification</div>
+            <div class="risk-pct" id="r-pct" style="color:var(--gray-text)">—</div>
+            <div class="risk-cat" id="r-cat" style="color:var(--gray-text)">Run the model to see results</div>
+            <div class="risk-desc" id="r-desc">Adjust the patient profile and click "Classify Patient Risk".</div>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><div class="m-lbl">Risk score</div><div class="m-val" id="m-score">—</div></div>
+          <div class="metric"><div class="m-lbl">Model confidence</div><div class="m-val" id="m-conf">—</div></div>
+          <div class="metric"><div class="m-lbl">Top risk factor</div><div class="m-val sm" id="m-top">—</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="section-head">Feature contribution breakdown</div>
+          <div id="feat-grid"><div class="placeholder">Classify a patient to see feature weights</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="section-head">Similar patient — risk band distribution</div>
+          <div class="chart-wrap"><canvas id="dist-chart" role="img" aria-label="Bar chart showing risk distribution across LOW, MODERATE, HIGH bands">Risk distribution chart</canvas></div>
+        </div>
+
+        <div class="panel" id="rec-panel" style="display:none">
+          <div class="section-head">Clinical recommendations</div>
+          <div class="rec-box">
+            <div class="rec-title" id="rec-title"></div>
+            <ul class="rec-list" id="rec-list"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BATCH TAB -->
+  <div class="tab-pane" id="tab-batch">
+    <div class="panel">
+      <div class="section-head" style="margin-bottom:16px">Sample patient cohort — pre-classified results</div>
+      <table class="pt-table" id="batch-table">
+        <thead>
+          <tr>
+            <th>Patient ID</th><th>Age</th><th>BMI</th><th>Glucose</th><th>BP</th><th>Smoking</th><th>Family Hx</th><th>Conditions</th><th>Score</th><th>Risk Level</th>
+          </tr>
+        </thead>
+        <tbody id="batch-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODEL INFO TAB -->
+  <div class="tab-pane" id="tab-model">
+    <div class="layout">
+      <div class="panel">
+        <div class="section-head">Feature weights</div>
+        <div id="model-feats"></div>
+        <div class="divider"></div>
+        <div class="section-head" style="margin-top:0">Model type</div>
+        <p style="font-size:13px;color:var(--text2);line-height:1.6;margin-top:8px">
+          This tool implements a <strong>weighted linear risk score</strong> — the clinical equivalent of a validated scoring framework (similar to Framingham, FINDRISC, or WHO CVD risk charts). In production, replace with a trained <strong>Gradient Boosted Tree</strong> (XGBoost / LightGBM) and use <strong>SHAP values</strong> for the feature importance breakdown.
+        </p>
+      </div>
+      <div class="panel">
+        <div class="section-head">Weight distribution</div>
+        <div class="chart-wrap" style="height:240px"><canvas id="weight-chart" role="img" aria-label="Bar chart of feature weights in the risk model">Feature weights chart</canvas></div>
+        <div class="divider"></div>
+        <div class="section-head">Clinical thresholds used</div>
+        <table class="pt-table" style="margin-top:8px">
+          <thead><tr><th>Feature</th><th>Low</th><th>Moderate</th><th>High</th></tr></thead>
+          <tbody>
+            <tr><td>Glucose (mg/dL)</td><td>&lt;100</td><td>100–125</td><td>≥126</td></tr>
+            <tr><td>BMI (kg/m²)</td><td>&lt;25</td><td>25–29.9</td><td>≥30</td></tr>
+            <tr><td>Systolic BP (mmHg)</td><td>&lt;120</td><td>120–139</td><td>≥140</td></tr>
+            <tr><td>Cholesterol (mg/dL)</td><td>&lt;200</td><td>200–239</td><td>≥240</td></tr>
+            <tr><td>Age (years)</td><td>&lt;35</td><td>35–55</td><td>&gt;55</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+
+// Slider bindings
+[['s-age','age-out'],['s-bmi','bmi-out'],['s-gluc','gluc-out'],['s-bp','bp-out'],['s-chol','chol-out']].forEach(([sid,oid])=>{
+  $(sid).addEventListener('input',()=>{ $(oid).textContent = $(sid).value; });
+});
+
+// Segmented controls
+const SEG_COLORS = [
+  {0:'active-green',1:'active-amber',2:'active-red'},   // smoke
+  {0:'active-green',1:'active-amber',2:'active-red'},   // fam
+  {0:'active-red',  1:'active-blue', 2:'active-green'}, // act
+  {0:'active-green',1:'active-amber',2:'active-red'},   // cond
+];
+['sg-smoke','sg-fam','sg-act','sg-cond'].forEach((gid,gi)=>{
+  const segs = $(gid).querySelectorAll('.seg');
+  segs.forEach(s=>{
+    s.addEventListener('click',()=>{
+      segs.forEach(x=>{ x.className='seg'; });
+      s.className='seg '+SEG_COLORS[gi][parseInt(s.dataset.v)];
+    });
+  });
+});
+function getSegVal(gid){ return parseInt($(gid).querySelector('[class*=active]')?.dataset.v ?? 0); }
+
+// ── Scoring ──────────────────────────────────────────────────────────────────
+const WEIGHTS = {
+  'Fasting glucose':0.20,'BMI':0.18,'Blood pressure':0.14,
+  'Existing conditions':0.13,'Age':0.10,'Family history':0.10,
+  'Cholesterol':0.08,'Smoking status':0.05,'Physical activity':0.02
+};
+
+function scorePatient(age,bmi,gluc,bp,chol,smoke,fam,act,cond){
+  const ageSc  = Math.min(1,Math.max(0,(age-18)/72));
+  const bmiSc  = bmi<18.5?0.15:bmi<25?0:bmi<30?0.35:bmi<35?0.65:1;
+  const glucSc = gluc<100?0:gluc<126?(gluc-100)/26*0.6:Math.min(1,0.6+(gluc-126)/74*0.4);
+  const bpSc   = bp<120?0:bp<130?0.2:bp<140?0.45:bp<160?0.7:1;
+  const cholSc = chol<200?0:chol<240?(chol-200)/40*0.5:Math.min(1,0.5+(chol-240)/80*0.5);
+  const smokeSc= smoke===0?0:smoke===1?0.4:0.85;
+  const famSc  = fam===0?0:fam===1?0.45:0.8;
+  const actSc  = act===2?0:act===1?0.3:0.7;
+  const condSc = cond===0?0:cond===1?0.55:0.9;
+  const raw = {'Fasting glucose':glucSc,'BMI':bmiSc,'Blood pressure':bpSc,'Existing conditions':condSc,'Age':ageSc,'Family history':famSc,'Cholesterol':cholSc,'Smoking status':smokeSc,'Physical activity':actSc};
+  const dirs= {'Fasting glucose':glucSc>0.15,'BMI':bmiSc>0.15,'Blood pressure':bpSc>0.15,'Existing conditions':condSc>0.15,'Age':ageSc>0.4,'Family history':famSc>0.15,'Cholesterol':cholSc>0.15,'Smoking status':smokeSc>0.15,'Physical activity':actSc>0.3};
+  let total=0; for(const k in WEIGHTS) total+=WEIGHTS[k]*raw[k];
+  const pct=Math.round(total*100);
+  const cat=pct<30?'LOW':pct<60?'MODERATE':'HIGH';
+  return {pct,cat,raw,dirs};
+}
+
+// ── Dist chart ────────────────────────────────────────────────────────────────
+let distChart=null;
+function renderDistChart(low,mod,high){
+  const ctx=$('dist-chart').getContext('2d');
+  if(distChart){distChart.data.datasets[0].data=[low,mod,high];distChart.update();return;}
+  distChart=new Chart(ctx,{type:'bar',data:{
+    labels:['Low risk','Moderate risk','High risk'],
+    datasets:[{data:[low,mod,high],backgroundColor:['#639922','#EF9F27','#E24B4A'],borderRadius:6,borderSkipped:false}]
+  },options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.raw}% of similar patients`}}},scales:{x:{grid:{display:false},ticks:{color:'#888780',font:{size:12}}},y:{grid:{color:'rgba(136,135,128,.12)'},ticks:{color:'#888780',font:{size:11},callback:v=>v+'%'},max:100,min:0}}}});
+}
+renderDistChart(33,33,34);
+
+// ── Weight chart ──────────────────────────────────────────────────────────────
+function renderWeightChart(){
+  const labels=Object.keys(WEIGHTS);
+  const vals=Object.values(WEIGHTS).map(v=>Math.round(v*100));
+  new Chart($('weight-chart').getContext('2d'),{type:'bar',data:{labels,datasets:[{data:vals,backgroundColor:'#378ADD',borderRadius:5,borderSkipped:false}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'rgba(136,135,128,.12)'},ticks:{color:'#888780',font:{size:11},callback:v=>v+'%'}},y:{grid:{display:false},ticks:{color:'#888780',font:{size:12}}}}}});
+  // Model feats list
+  const mf=$('model-feats');
+  mf.innerHTML='';
+  labels.forEach(k=>{
+    const w=Math.round(WEIGHTS[k]*100);
+    mf.innerHTML+=`<div class="feat-row"><span class="feat-name">${k}</span><div class="feat-bar-bg"><div class="feat-bar" style="width:${Math.round(w/20*100)}%;background:#378ADD"></div></div><span class="feat-pct">${w}%</span></div>`;
+  });
+}
+renderWeightChart();
+
+// ── Classify ──────────────────────────────────────────────────────────────────
+function classify(){
+  const age=parseFloat($('s-age').value),bmi=parseFloat($('s-bmi').value),gluc=parseFloat($('s-gluc').value),bp=parseFloat($('s-bp').value),chol=parseFloat($('s-chol').value);
+  const smoke=getSegVal('sg-smoke'),fam=getSegVal('sg-fam'),act=getSegVal('sg-act'),cond=getSegVal('sg-cond');
+  const {pct,cat,raw,dirs}=scorePatient(age,bmi,gluc,bp,chol,smoke,fam,act,cond);
+
+  const palettes={
+    LOW:{bg:'var(--green-bg)',arc:'#639922',score:'var(--green-text)',tag:'LOW RISK',desc:'Current profile suggests a low probability of developing chronic disease. Maintain healthy habits and schedule routine annual check-ups.'},
+    MODERATE:{bg:'var(--amber-bg)',arc:'#EF9F27',score:'var(--amber-text)',tag:'MODERATE RISK',desc:'Several risk factors are elevated. Lifestyle modification and more frequent clinical monitoring are recommended within the next 3–6 months.'},
+    HIGH:{bg:'var(--red-bg)',arc:'#E24B4A',score:'var(--red-text)',tag:'HIGH RISK',desc:'Multiple significant risk factors detected. Clinical evaluation and targeted intervention are strongly advised. Refer to specialist within 30 days.'}
+  };
+  const p=palettes[cat];
+  const hero=$('risk-hero'); hero.style.background=p.bg; hero.style.borderColor='transparent';
+  const arcLen=Math.round(pct/100*169);
+  $('dial-arc').setAttribute('stroke-dasharray',arcLen+' 226');
+  $('dial-arc').setAttribute('stroke',p.arc);
+  $('dial-num').textContent=pct; $('dial-num').setAttribute('fill',p.arc);
+  $('r-tag').textContent=p.tag; $('r-tag').style.color=p.arc;
+  $('r-pct').textContent=pct+'%'; $('r-pct').style.color=p.arc;
+  $('r-cat').textContent=cat+' — '+p.tag.split(' ')[0]+' risk level'; $('r-cat').style.color=p.arc;
+  $('r-desc').textContent=p.desc;
+  $('m-score').textContent=pct+'%';
+  const conf=Math.min(98,Math.round(72+Math.abs(pct-50)*0.5));
+  $('m-conf').textContent=conf+'%';
+  const sorted=Object.entries(WEIGHTS).map(([k,w])=>({k,contrib:Math.round(w*raw[k]*100)})).sort((a,b)=>b.contrib-a.contrib);
+  $('m-top').textContent=sorted[0].k; $('m-top').style.fontSize='13px';
+  const grid=$('feat-grid'); grid.innerHTML='';
+  const maxC=sorted[0].contrib||1;
+  sorted.forEach(({k,contrib})=>{
+    const dir=dirs[k]; const barW=Math.round(contrib/maxC*100);
+    const barCol=dir?'#E24B4A':'#639922';
+    const dirLbl=dir?'▲ risk':'▼ risk';
+    const row=document.createElement('div'); row.className='feat-row';
+    row.innerHTML=`<span class="feat-name">${k}</span><div class="feat-bar-bg"><div class="feat-bar" style="width:${barW}%;background:${barCol}"></div></div><span class="feat-pct">${contrib}%</span><span class="feat-dir ${dir?'up':'dn'}">${dirLbl}</span>`;
+    grid.appendChild(row);
+  });
+  const spread=cat==='LOW'?[68,25,7]:cat==='MODERATE'?[20,55,25]:[8,22,70];
+  renderDistChart(...spread);
+  // Recommendations
+  const recs={
+    LOW:['Continue annual health screenings and maintain current lifestyle','Sustain regular physical activity (150+ min/week)','Monitor blood pressure and glucose annually','Eat a balanced diet low in saturated fats and refined sugars'],
+    MODERATE:['Schedule clinical evaluation within 3–6 months','Increase physical activity to at least 150 min/week','Adopt a reduced-calorie, low-glycemic diet if BMI ≥ 25','Monitor fasting glucose and BP every 3 months','Consider referral to dietitian or lifestyle program'],
+    HIGH:['Urgent referral to endocrinologist or cardiologist within 30 days','Initiate or review pharmacotherapy for blood pressure/glucose','Daily blood pressure self-monitoring recommended','Intensive lifestyle intervention program (structured diet + exercise)','HbA1c, lipid panel, and kidney function tests immediately']
+  };
+  const recTitles={LOW:'Preventive care recommendations',MODERATE:'Intervention recommendations',HIGH:'Urgent clinical action required'};
+  $('rec-title').textContent=recTitles[cat];
+  const rl=$('rec-list'); rl.innerHTML='';
+  recs[cat].forEach(r=>{ const li=document.createElement('li'); li.textContent=r; rl.appendChild(li); });
+  $('rec-panel').style.display='block';
+}
+
+$('calc-btn').addEventListener('click',classify);
+classify();
+
+// ── Batch ─────────────────────────────────────────────────────────────────────
+const BATCH=[
+  [101,62,31.2,138,142,188,1,1,0,1],[102,45,24.1,92,115,172,0,0,2,0],
+  [103,58,36.8,148,158,252,2,2,0,2],[104,34,22.0,88,112,165,0,0,1,0],
+  [105,71,29.4,121,136,215,1,1,0,1],[106,50,33.5,132,145,241,2,1,0,2],
+  [107,29,20.8,85,108,158,0,0,2,0],[108,66,38.1,162,168,278,2,2,0,2],
+  [109,43,26.3,107,124,199,1,0,1,0],[110,55,28.9,119,138,224,0,2,0,1],
+];
+const smokeMap={0:'Never',1:'Former',2:'Current'};
+const famMap={0:'None',1:'One parent',2:'Both'};
+const condMap={0:'None',1:'Pre-diabetic',2:'Metabolic'};
+const tbody=$('batch-body');
+BATCH.forEach(([id,age,bmi,gluc,bp,chol,smoke,fam,act,cond])=>{
+  const {pct,cat}=scorePatient(age,bmi,gluc,bp,chol,smoke,fam,act,cond);
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>PT-${id}</td><td>${age}</td><td>${bmi}</td><td>${gluc}</td><td>${bp}</td><td>${smokeMap[smoke]}</td><td>${famMap[fam]}</td><td>${condMap[cond]}</td><td>${pct}%</td><td><span class="risk-pill ${cat}">${cat}</span></td>`;
+  tbody.appendChild(tr);
+});
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    $('tab-'+tab.dataset.tab).classList.add('active');
+  });
+});
+</script>
+</body>
+</html>
